@@ -1,0 +1,13 @@
+# Normalise line endings in the repository. Shell scripts must stay LF or Git Bash
+# and Linux runners fail with "bad interpreter".
+* text=auto eol=lf
+
+*.sh   text eol=lf
+*.ps1  text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+
+*.png  binary
+*.jpg  binary

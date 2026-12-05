@@ -1,0 +1,27 @@
+# Secrets never enter the repository. Keep local secrets outside the working tree.
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+*.pfx
+*.p12
+
+# shipready output (commit it deliberately as delivery evidence, or keep it ignored)
+preflight-report.md
+
+# Editors and OS
+.vs/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Claude Code and lefthook personal settings
+.claude/settings.local.json
+lefthook-local.yml
+
+# Add your stack's build output and dependency folders below.

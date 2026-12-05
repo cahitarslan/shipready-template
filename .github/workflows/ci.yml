@@ -1,0 +1,61 @@
+# Project CI entry point. Copy to .github/workflows/ci.yml.
+# Make "ci-ok" (the last job below) the ONLY required status check in branch protection or the
+# ruleset for the default branch. It fails when any job it needs failed or was cancelled, so new
+# jobs only need to be added to its "needs" list, never to the branch protection settings.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security:
+    uses: ./.github/workflows/shipready-security.yml
+    permissions:
+      contents: read
+    with:
+      # Path to the service Dockerfile to build and scan with Trivy image; empty skips that job.
+      dockerfile: ""
+
+  build-test:
+    name: build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      SHIPREADY_REQUIRE_COMMAND: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A stack pack inserts its toolchain setup steps here (pinned to commit SHAs).
+      - name: Build
+        run: bash .shipready/scripts/run-project-command.sh build
+      - name: Lint
+        run: bash .shipready/scripts/run-project-command.sh lint
+      - name: Test
+        run: bash .shipready/scripts/run-project-command.sh test
+
+  ci-ok:
+    name: ci-ok
+    if: ${{ always() }}
+    needs: [security, build-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail when any needed job failed or was cancelled
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo "At least one required job failed or was cancelled."
+          exit 1
+      - name: All needed jobs passed
+        run: echo "ok"

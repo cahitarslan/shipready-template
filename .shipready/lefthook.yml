@@ -1,0 +1,28 @@
+# shipready git hooks (lefthook). Copy to the project root as lefthook.yml, then run:
+#   lefthook install
+# Commands come from shipready.json ("commands": {"format", "lint", "test"}), so this file stays
+# language-agnostic. To change a command for one machine, override it in lefthook-local.yml
+# (gitignored), for example:
+#   pre-push:
+#     commands:
+#       test:
+#         run: <your command>
+# Requires: gitleaks on PATH, bash (Git Bash on Windows), and jq, Python or Node to read
+# shipready.json.
+
+pre-commit:
+  parallel: false
+  commands:
+    gitleaks:
+      # Scans exactly what is about to be committed. Exit code 1 blocks the commit.
+      run: gitleaks git --pre-commit --staged --redact --no-banner --verbose .
+    format:
+      run: bash .shipready/scripts/run-project-command.sh format
+    lint:
+      run: bash .shipready/scripts/run-project-command.sh lint
+
+pre-push:
+  parallel: false
+  commands:
+    test:
+      run: bash .shipready/scripts/run-project-command.sh test

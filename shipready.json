@@ -1,0 +1,36 @@
+{
+  "commands": {
+    "install": "<optional: command that restores dependencies; first-run runs it>",
+    "build": "<command that builds the project, e.g. make build>",
+    "lint": "<command that fails on lint or format problems>",
+    "format": "<optional: command that checks formatting without changing files>",
+    "test": "<command that runs the whole automated test suite>"
+  },
+  "controls": {
+    "SR-02": { "test": "<TestName>", "file": "<path/to/test/file relative to the project root>" },
+    "SR-03": { "test": "<TestName>", "file": "<path/to/test/file>" },
+    "SR-04": { "test": "<TestName>", "file": "<path/to/test/file>" },
+    "SR-05": { "test": "<TestName>", "file": "<path/to/test/file>" },
+    "SR-06": { "test": "<TestName>", "file": "<path/to/test/file>" },
+    "SR-07": { "test": "<TestName>", "file": "<path/to/test/file>" },
+    "SR-08": { "test": "<TestName>", "file": "<path/to/test/file>" },
+    "SR-10": { "test": "<TestName>", "file": "<path/to/test/file>" },
+    "SR-11": { "test": "<TestName>", "file": "<path/to/test/file>" },
+    "SR-12": { "test": "<TestName>", "file": "<path/to/test/file>" },
+    "SR-13": { "test": "<TestName>", "file": "<path/to/test/file>" },
+    "SR-14": { "test": "<TestName>", "file": "<path/to/test/file>" },
+    "SR-15": { "test": "<TestName>", "file": "<path/to/test/file>" },
+    "SR-16": { "test": "<TestName>", "file": "<path/to/test/file>" },
+    "SR-17": { "test": "<TestName>", "file": "<path/to/test/file>" },
+    "SR-18": { "test": "<TestName>", "file": "<path/to/test/file>" },
+    "SR-23": { "test": "<TestName>", "file": "<path/to/test/file>" }
+  },
+  "notApplicable": {
+    "SR-03": "<only if true, a reason such as: the project has no browser or mobile client; otherwise delete this line>"
+  },
+  "manual": {
+    "SR-24": "<timeout setting and a dated run where in-flight requests completed during shutdown>",
+    "SR-25": "<link or path to the dated restore drill record>",
+    "SR-26": "<link to the rollback runbook and the date it was rehearsed>"
+  }
+}

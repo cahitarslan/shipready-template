@@ -1,0 +1,6 @@
+# Written by shipready (new-project, export-template or sync-core). Do not edit.
+# Records which shipready commit the core-owned files came from.
+source=shipready
+commit=1fa18d283aa75e0e6c2ec3d8ae8f5e091d7e4a6b
+dirty=false
+stack=none

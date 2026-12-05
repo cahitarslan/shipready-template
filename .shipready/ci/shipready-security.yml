@@ -1,0 +1,160 @@
+# shipready security gate: reusable workflow (workflow_call).
+# Copy to .github/workflows/shipready-security.yml in the project and call it from the project's
+# CI workflow (see ci.template.yml). Jobs: gitleaks, Semgrep CE, Trivy fs, Trivy image (when a
+# Dockerfile is given), hadolint, and a final aggregate job "ci-ok".
+#
+# Pinning: every third-party action is pinned to a full commit SHA; every container image is
+# pinned to version tag + digest. Keep image values in sync with .shipready/scripts/images.env.
+# Trivy stays at 0.69.3 (trivy-action v0.35.0): do not change it without reviewing the March 2026
+# Trivy supply-chain incident advisories.
+name: shipready-security
+
+on:
+  workflow_call:
+    inputs:
+      dockerfile:
+        description: Path to a Dockerfile to build and scan with Trivy image. Empty skips the image scan.
+        type: string
+        default: ""
+      docker-context:
+        description: Build context for the image scan.
+        type: string
+        default: "."
+      semgrep-config:
+        description: Semgrep ruleset.
+        type: string
+        default: "p/default"
+      trivy-severity:
+        description: Severities that fail the Trivy jobs.
+        type: string
+        default: "HIGH,CRITICAL"
+
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  SEMGREP_IMAGE: semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
+  HADOLINT_IMAGE: hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
+  TRIVY_VERSION: v0.69.3
+
+jobs:
+  gitleaks:
+    name: gitleaks (full history)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan working tree and every commit
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo" -w /repo \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            "$GITLEAKS_IMAGE" git /repo --redact --no-banner --verbose
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo" -w /repo \
+            "$GITLEAKS_IMAGE" dir /repo --redact --no-banner --verbose
+
+  semgrep:
+    name: Semgrep CE
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan
+        env:
+          SEMGREP_CONFIG: ${{ inputs.semgrep-config }}
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
+            "$SEMGREP_IMAGE" semgrep scan --config "$SEMGREP_CONFIG" --metrics=off --error --disable-version-check
+
+  trivy-fs:
+    name: Trivy fs (dependencies and misconfiguration)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig
+          severity: ${{ inputs.trivy-severity }}
+          exit-code: "1"
+
+  trivy-image:
+    name: Trivy image
+    if: ${{ inputs.dockerfile != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build image
+        env:
+          DOCKERFILE: ${{ inputs.dockerfile }}
+          CONTEXT: ${{ inputs.docker-context }}
+        run: docker build -f "$DOCKERFILE" -t "shipready-scan:$GITHUB_SHA" "$CONTEXT"
+      - name: Scan image
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: image
+          image-ref: shipready-scan:${{ github.sha }}
+          scanners: vuln,misconfig,secret
+          severity: ${{ inputs.trivy-severity }}
+          exit-code: "1"
+
+  hadolint:
+    name: hadolint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint every Dockerfile
+        run: |
+          mapfile -t files < <(find . \( -name .git -o -name node_modules \) -prune -o -type f \
+            \( -name Dockerfile -o -name 'Dockerfile.*' -o -name '*.Dockerfile' -o -name '*.dockerfile' \) -print | sed 's|^\./||' | sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No Dockerfile found; nothing to lint."
+            exit 0
+          fi
+          printf 'Linting: %s\n' "${files[@]}"
+          docker run --rm -v "$GITHUB_WORKSPACE:/src:ro" -w /src "$HADOLINT_IMAGE" hadolint "${files[@]}"
+
+  ci-ok:
+    name: ci-ok
+    if: ${{ always() }}
+    needs: [gitleaks, semgrep, trivy-fs, trivy-image, hadolint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail when any security job failed or was cancelled
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo "At least one shipready security job failed or was cancelled."
+          exit 1
+      - name: All security jobs passed or were skipped by design
+        run: echo "ok"
